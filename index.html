@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contract review intake</title>
+<meta name="claude:search" content="A finance intake tool: drop filled Contract Review Forms or Change Order/Amendment Review Forms (Word .docx or text-based PDF) and it reads the applicant, department, project, vendor, contract number, budget and approval signature dates. Each form becomes an editable row laid out in the contract tracker's column order, ready to copy and paste into Excel. Swiss-style black, white and red layout with a drop zone and review cards.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f2f2f2);--red:#e4002b;--grey:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#d9d9d9,#333);--soft:light-dark(#f3f3f3,#1a1a1a);--warn:light-dark(#fff3c4,#3a3000)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Archivo,"Helvetica Neue",Arial,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:600}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-top:10px solid var(--ink)}
+header .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+h1{font-size:clamp(32px,5vw,52px)}
+header p{margin:10px 0 0;max-width:68ch;color:var(--grey)}
+.steps{display:flex;flex-wrap:wrap;gap:6px 18px;font-weight:600;font-size:15px}
+.steps span b{color:var(--red);margin-right:6px}
+@media(max-width:760px){header .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <h1>Contract review intake</h1>
+      <p>拖入 PM 提交的 Contract Review Form（Word 或可选中文字的 PDF），自动识别字段并按 tracker 列顺序排好。核对后复制，在 tracker 新行的 A 列粘贴即可。文件只在本浏览器内处理，不会上传。</p>
+    </div>
+    <div class="steps"><span><b>1</b>拖入表单</span><span><b>2</b>核对黄色字段</span><span><b>3</b>复制 → 粘贴到 A 列</span></div>
+  </div>
+</header>
+
+<style>
+#setup{background:var(--ink);color:var(--bg);padding-block:20px}
+#setup .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px;align-items:end}
+#setup label{display:block;font-size:13px;font-weight:600;opacity:.8;margin-bottom:4px}
+#setup input,#setup select{width:100%;min-height:44px;padding:8px 10px;border:0;background:var(--bg);color:var(--ink)}
+@media(max-width:700px){#setup .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="setup" class="band">
+  <div class="wrap">
+    <div><label for="recv">财务收到日期（A 列）</label><input id="recv" type="date"></div>
+    <div><label for="assign">Assigned to（J 列）</label><select id="assign"><option value="">请选择</option><option>Betty</option><option>Iris</option><option>Shanshan</option><option>Cedric</option><option>Sherry</option></select></div>
+    <div><label for="entity0">默认 Entity（E 列，可留空）</label><select id="entity0"><option value="">（留空，逐张选择）</option><option>SEED BVI</option><option>US</option><option>SEED US</option><option>BSUS</option><option>Cayman</option><option>SEED CN</option><option>SEED LH MG</option></select></div>
+  </div>
+</section>
+
+<style>
+#drop{border:3px dashed var(--ink);padding:clamp(22px,4vw,40px);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:center;cursor:pointer;background:var(--soft)}
+#drop.over{border-color:var(--red);background:light-dark(#ffe9ed,#2a0a10)}
+#drop svg{width:64px;height:76px}
+#drop strong{font-size:clamp(20px,2.6vw,26px);display:block;line-height:1.2}
+#drop small{color:var(--grey);font-size:14px}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+@media(max-width:600px){#drop{grid-template-columns:minmax(0,1fr)}#drop svg{display:none}}
+</style>
+<section class="band" style="padding-bottom:0">
+  <div class="wrap">
+    <div id="drop" role="group" aria-label="上传表单">
+      <svg viewBox="0 0 64 76" aria-hidden="true"><path d="M2 2h42l18 18v54H2z" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><path d="M44 2v18h18" fill="none" stroke="var(--ink)" stroke-width="3"/><path d="M12 34h40M12 44h40M12 54h26" stroke="var(--red)" stroke-width="4"/></svg>
+      <span><strong>把 Contract Review Form 拖到这里，或点击选择</strong><small>支持 .docx 和由 Word 导出 / 电子签的 PDF，可一次多个。扫描件 PDF 无法识别文字。</small></span>
+      <span><button type="button" class="pri" id="pick">选择文件</button></span>
+    </div>
+    <input id="file" type="file" accept=".docx,.pdf" multiple>
+  </div>
+</section>
+
+<style>
+#bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:4px solid var(--ink);padding-bottom:12px}
+#bar h2{font-size:clamp(24px,3vw,32px)}
+#bar .acts{display:flex;flex-wrap:wrap;gap:10px}
+#msg{min-height:24px;margin:10px 0 0;font-weight:600;color:var(--red)}
+.card{border-bottom:2px solid var(--ink);padding:22px 0}
+.chead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 18px;align-items:baseline}
+.rownum{font-family:Archivo,sans-serif;font-stretch:112%;font-weight:800;font-size:clamp(34px,5vw,52px);line-height:1;color:var(--red)}
+.chead h3{margin:0;font-size:20px;line-height:1.25;overflow-wrap:anywhere}
+.chead .src{color:var(--grey);font-size:14px;overflow-wrap:anywhere}
+.chead .cb{display:flex;gap:8px;flex-wrap:wrap}
+.warns{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.warns li{background:var(--warn);padding:2px 10px;font-size:14px}
+.warns li.ok{background:var(--soft)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px;margin-top:16px}
+.f label{display:flex;gap:6px;font-size:13px;color:var(--grey);font-weight:600}
+.f label i{font-style:normal;color:var(--ink);background:var(--soft);padding:0 5px}
+.f input,.f select{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.f input.empty,.f select.empty{background:var(--warn);border-color:#c9a400}
+.f.wide{grid-column:span 2}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+dl{display:grid;grid-template-columns:12em minmax(0,1fr);gap:6px 16px;margin:8px 0 0}
+dt{color:var(--grey);font-size:14px}dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.folder{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:15px}
+.folder code{background:var(--soft);padding:4px 8px}
+.folder button{min-height:36px;padding:0 12px;font-size:14px;border-width:1px}
+.sample{font-size:13px;color:var(--grey);margin:8px 0 0}
+@media(max-width:860px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.grid{grid-template-columns:minmax(0,1fr)}.f.wide{grid-column:auto}dl{grid-template-columns:minmax(0,1fr)}.chead{grid-template-columns:auto minmax(0,1fr)}.chead .cb{grid-column:1/-1}}
+</style>
+<section class="band">
+  <div class="wrap">
+    <div id="bar">
+      <h2 id="count">待粘贴 0 行</h2>
+      <div class="acts">
+        <button type="button" class="pri" id="copyall">复制全部行（A–X 列）</button>
+        <button type="button" id="done">本批已粘贴，清空</button>
+      </div>
+    </div>
+    <p id="msg" role="status"></p>
+    <div id="cards"></div>
+  </div>
+</section>
+
+<style>
+#map{background:var(--soft)}
+#map h2{font-size:clamp(22px,2.6vw,28px);margin-bottom:14px}
+#map table{border-collapse:collapse;width:100%;font-size:15px}
+#map th,#map td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+#map th{border-bottom:3px solid var(--ink)}
+#map td:first-child{font-weight:800;color:var(--red);width:3em}
+#map p{color:var(--grey);font-size:14px;max-width:80ch}
+</style>
+<section id="map" class="band">
+  <div class="wrap">
+    <h2>字段对应关系</h2>
+    <div class="scroll"><table class="stack"><thead><tr><th>列</th><th>Tracker 字段</th><th>来源</th></tr></thead><tbody id="maprows"></tbody></table></div>
+    <p>粘贴前在 tracker 里找到第一个空行，选中该行 A 列再粘贴。O、P、R–T、V–X 列在表单里没有对应信息，粘贴时留空（X 列 tracker 近期多数也留空）。复制时同时带纯文本和带格式两种内容：Excel 优先用带格式的，文本列按“文本”格式粘贴，避免 3/4、00123 这类合同号被改成日期或数字；日期按 yyyy-mm-dd 输出。若粘贴后字体或格式不对，可改用“选择性粘贴 → 文本”。</p>
+  </div>
+</section>
+
+<datalist id="entities"><option>SEED BVI</option><option>US</option><option>SEED US</option><option>BSUS</option><option>Cayman</option><option>SEED CN</option><option>SEED LH MG</option></datalist>
+<datalist id="depts"><option>R&amp;D-Pre-Clinical</option><option>R&amp;D-CMC</option><option>R&amp;D-Clinical-Clinical Operations</option><option>R&amp;D-Clinical-Medical Writing</option><option>R&amp;D-Clinical-DM Biostatistics</option><option>R&amp;D-Regulatory</option><option>R&amp;D-Quality Assurance</option><option>G&amp;A-Finance</option><option>G&amp;A-Legal</option><option>G&amp;A-HR</option><option>G&amp;A-IT</option><option>G&amp;A-Facilities</option><option>G&amp;A-Executive</option><option>Selling-Business Development</option><option>Selling-medical affair</option></datalist>
+<datalist id="accts"><option>Expense-off</option><option>Prepayment</option><option>Advances to suppliers</option><option>Fixed Assets-Office Equipment</option><option>Fixed Assets-Lease Improvement</option><option>Fixed Assets-R&amp;D equipment</option><option>Lease</option><option>Other</option><option>Expense-off G&amp;A</option><option>Expense-off R&amp;D</option><option>Expense-off Sales</option></datalist>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+/* Tracker columns A–X, in order. t = text column (pasted as Excel text), d = date column */
+const COLS=[
+ ['A','date','财务收到日期','页面顶部设置','d'],
+ ['B','applicant','Applicant','Applicant/Project Manager','t'],
+ ['C','dept','Department','Department','t'],
+ ['D','project','Project Name','Project Name','t'],
+ ['E','entity','Entity','表单无此项，用默认值或手填','t'],
+ ['F','vendor','Vendor Name','Vendor Name','t'],
+ ['G','contract','Contract/Quote #/Name','Contract/Quote Number/Name','t'],
+ ['H','co','CO/Amendment Name/#','表单无此项，手填','t'],
+ ['I','budget','Contract Budget','Contract Budget（纯金额转为数字，其他写法保留原文）','n'],
+ ['J','assigned','Assigned to','页面顶部设置','t'],
+ ['K','note','Note','Note (if any)；为空时用 Contract Objectives','t'],
+ ['L','appDate','Applicant Approval','Approval 表 Applicant 行的 Date 栏','d'],
+ ['M','supDate','Supervisor approval','Approval 表 Approver 行的 Date 栏','d'],
+ ['N','finDate','Finance','Approval 表 Finance 行的 Date 栏','d'],
+ ['O','',''],['P','',''],
+ ['Q','ceoDate','Lan approve（CEO signed date）','Approval 表 CEO 行的 Date 栏','d'],
+ ['R','',''],['S','',''],['T','',''],
+ ['U','acct','Accounting Treatment','手填（下拉选项同 tracker）','t'],
+ ['V','',''],['W','',''],['X','','']
+];
+const EDIT=['applicant','dept','project','entity','vendor','contract','co','budget','note','appDate','supDate','finDate','ceoDate','acct'];
+const REQ=['applicant','dept','project','vendor','contract','budget'];
+const OPTIONAL=['co','ceoDate','finDate','note','acct'];
+const DEPTS=[...document.querySelectorAll('#depts option')].map(o=>o.value);
+const LISTS={dept:DEPTS,entity:[...document.querySelectorAll('#entities option')].map(o=>o.value),acct:[...document.querySelectorAll('#accts option')].map(o=>o.value)};
+
+/* ---------- dates ---------- */
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+const DATE_SRC='(\\d{4})\\s*年\\s*(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*日|(\\d{4})[-\\/.](\\d{1,2})[-\\/.](\\d{1,2})|(\\d{1,2})[-\\/.](\\d{1,2})[-\\/.](\\d{2,4})|([A-Za-z]{3,9})\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})|(\\d{1,2})[-\\s]([A-Za-z]{3,9})[-\\s,]+(\\d{2,4})';
+const pad=n=>String(n).padStart(2,'0');
+function toISO(m){
+  let y,mo,d;
+  if(m[1]){y=+m[1];mo=+m[2];d=+m[3]}
+  else if(m[4]){y=+m[4];mo=+m[5];d=+m[6]}
+  else if(m[7]){mo=+m[7];d=+m[8];y=+m[9]}
+  else if(m[10]){mo=MON[m[10].toLowerCase().slice(0,3)];d=+m[11];y=+m[12]}
+  else {d=+m[13];mo=MON[m[14].toLowerCase().slice(0,3)];y=+m[15]}
+  if(y<100)y+=2000;
+  if(!mo||mo>12||!d||d>31||y<2000||y>2100)return '';
+  return `${y}-${pad(mo)}-${pad(d)}`;
+}
+function dates(s){const r=[];for(const m of String(s).matchAll(new RegExp(DATE_SRC,'g'))){const v=toISO(m);if(v)r.push(v)}return r}
+const isDate=s=>new RegExp('^\\s*(?:'+DATE_SRC+')\\s*$').test(s);
+function today(){const t=new Date();return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`}
+
+/* ---------- shared model: rows of cells {t,c}; c = horizontal position 0..1 ---------- */
+const LABELS=[
+ ['dept',/Department\s*:/i],
+ ['applicant',/Applicant\s*\/\s*Project\s*Manager\s*:/i],
+ ['formDate',/(?<![A-Za-z])Date\s*:/],
+ ['project',/Project\s*Name\s*:/i],
+ ['vendor',/Vendor\s*Name\s*:/i],
+ ['contract',/Contract\s*\/\s*Quote\s*Number(?:\s*\/\s*Name)?\s*:/i],
+ ['co',/CO\s*\/\s*Amendment\s*Name(?:\s*\/\s*OOS\s*Number)?\s*:/i],
+ ['totalBefore',/Total\s*Contract\s*Amount\s*before\s*this\s*CO\s*:/i],
+ ['increment',/Incremental\s*Amount\s*of\s*this\s*CO\s*:/i],
+ ['summary',/Summary\s*of\s*changes[^:\n]*:/i],
+ ['rationale',/Rationale?\s*for\s*changes[^:\n]*:/i],
+ ['budget',/Contract\s*Budget\s*:/i],
+ ['timeframe',/Contract\s*Time\s*Frame\s*:/i],
+ ['objectives',/Contract\s*Objectives\s*:/i],
+ ['services',/Contract\s*Services\s*\/\s*Deliverables\s*\/\s*Milestones\s*:/i],
+ ['payment',/Payment\s*Schedule\s*:/i],
+ ['note',/Note\s*\(if\s*any\)\s*:/i]
+];
+const ANY_LABEL=new RegExp(LABELS.map(([,r])=>'('+r.source+')').join('|'),'gi');
+const SECTION=/^\s*(Contract|Amendment)\s+Information\s*$/i;
+const STOP=/^\s*(Applicant\s+Information|Approval|Contract\s+Information|Amendment\s+Information)\s*$|Check\s+if\s+the\s+company\s+counsel/i;
+const ROLES={Applicant:'appDate',Approver:'supDate',Finance:'finDate',CEO:'ceoDate'};
+const rowText=r=>r.map(c=>c.t).join('\t');
+
+function labelOf(s){for(const [k,re] of LABELS){const m=new RegExp('^'+re.source,'i').exec(s);if(m)return [k,m[0].length]}return null}
+function extract(rows){
+  const f={},names={};
+  const add=(k,v)=>{v=v.trim();if(!k||!v)return;f[k]=f[k]?f[k]+'\n'+v:v};
+  const cur={L:null,R:null};
+  let mode='fields',hdr=null,role=null;
+  for(const row of rows){
+    const txt=rowText(row);
+    /* approval table */
+    if(row.some(c=>/^\s*Print\s*Name\s*$/i.test(c.t))){
+      mode='approval';hdr={};for(const c of row){const k=c.t.trim().toLowerCase();if(k)hdr[k]=c.c}
+      cur.L=cur.R=null;continue;
+    }
+    if(mode==='approval'){
+      if(SECTION.test(txt)){mode='fields';role=null;cur.L=cur.R=null;continue}
+      if(row.some(c=>labelOf(c.t.trim()))){mode='fields';role=null}
+    }
+    if(mode==='approval'){
+      const cols=Object.entries(hdr).sort((a,b)=>a[1]-b[1]);
+      const colOf=c=>{let best=null;for(const [k,x] of cols)if(x<=c.c+0.03)best=k;return best};
+      const first=row.filter(c=>c.t.trim()).sort((a,b)=>a.c-b.c)[0];
+      if(first&&ROLES[first.t.trim()]&&(hdr['print name']===undefined||first.c<hdr['print name']-0.01)){role=first.t.trim();f['_'+role]={date:'',sig:'',name:''}}
+      if(!role)continue;
+      const slot=f['_'+role];
+      for(const c of row){if(c===first&&ROLES[c.t.trim()])continue;const k=colOf(c);if(k==='date')slot.date+=' '+c.t;else if(k==='signature')slot.sig+=' '+c.t;else if(k==='print name')slot.name+=' '+c.t}
+      continue;
+    }
+    if(STOP.test(txt)){cur.L=cur.R=null;continue}
+    /* field rows */
+    let leftLabel=false,rightLabel=false;
+    for(const cell of row){
+      const side=cell.c>=0.4?'R':'L';
+      const t=cell.t;
+      const ms=[...t.matchAll(ANY_LABEL)];
+      if(!ms.length){add(cur[side]||cur.L,t);continue}
+      add(cur[side]||cur.L,t.slice(0,ms[0].index));
+      ms.forEach((m,i)=>{
+        const lab=labelOf(t.slice(m.index));if(!lab)return;
+        cur[side]=lab[0];
+        if(side==='L')leftLabel=true;else rightLabel=true;
+        const end=i+1<ms.length?ms[i+1].index:t.length;
+        if(!(lab[0] in f))f[lab[0]]='';
+        add(lab[0],t.slice(m.index+lab[1],end));
+      });
+    }
+    if(leftLabel&&!rightLabel)cur.R=null;
+  }
+  for(const r in ROLES){
+    const s=f['_'+r];
+    if(s){const d=dates(s.date);const sd=dates(s.sig);f[ROLES[r]]=d.length?d[d.length-1]:(sd.length?sd[sd.length-1]:'');names[r]=s.name.trim();if(!d.length&&sd.length)f[ROLES[r]+'Src']='sig'}
+    delete f['_'+r];
+  }
+  f.names=names;
+  const all=rows.map(rowText).join('\n');
+  const cm=/counsel[’']?s\s*name\s*:\s*([^)]*)\)/i.exec(all);
+  f.counsel=cm?cm[1].trim():'';
+  f.isCO=/Change\s+Order\s*\/\s*Amendment\s+Review/i.test(all)||'increment' in f||'co' in f;
+  f.counselChecked=/[☒☑✔✓■]\s*Check\s+if/i.test(all);
+  for(const k in f)if(typeof f[k]==='string')f[k]=f[k].replace(/Click or tap here to enter (text|a date)\.?/gi,'').trim();
+  return f;
+}
+
+/* ---------- docx -> rows ---------- */
+const W=n=>n.tagName;
+function runText(node){
+  let s='';
+  for(const n of node.children){
+    const t=W(n);
+    if(t==='w:t')s+=n.textContent;
+    else if(t==='w:tab'||t==='w:br'||t==='w:cr')s+=' ';
+    else if(t==='w:sym'){const c=(n.getAttribute('w:char')||'').toUpperCase();if(c==='F0FE'||c==='F078')s+='☒'}
+    else if(t==='w:sdt'){const pr=[...n.children].find(c=>W(c)==='w:sdtPr');if(pr&&pr.getElementsByTagName('w:showingPlcHdr').length)continue;const box=pr&&pr.getElementsByTagName('w14:checked')[0];if(box)s+=box.getAttribute('w14:val')==='1'?'☒':'☐';const sc=[...n.children].find(c=>W(c)==='w:sdtContent');if(sc&&!box)s+=runText(sc)}
+    else if(t==='w:delText'||t==='w:instrText'||t==='w:sdtPr'||t==='w:rPr'||t==='w:pPr')continue;
+    else s+=runText(n);
+  }
+  return s;
+}
+/* unwrap w:sdt / w:customXml wrappers to reach elements of a given tag */
+function items(el,tag){
+  const out=[];
+  for(const c of el.children){
+    if(W(c)===tag)out.push(c);
+    else if(W(c)==='w:sdt'){const pr=[...c.children].find(x=>W(x)==='w:sdtPr');if(pr&&pr.getElementsByTagName('w:showingPlcHdr').length&&tag==='w:p')continue;const sc=[...c.children].find(x=>W(x)==='w:sdtContent');if(sc)out.push(...items(sc,tag))}
+    else if(W(c)==='w:customXml'||W(c)==='w:smartTag')out.push(...items(c,tag));
+  }
+  return out;
+}
+function cellLines(tc,rows){ // paragraphs of a cell; nested tables become their own rows
+  const ls=[];
+  for(const c of tc.children){
+    if(W(c)==='w:p')ls.push(runText(c));
+    else if(W(c)==='w:tbl')tableRows(c,rows);
+    else if(W(c)==='w:sdt'||W(c)==='w:customXml')for(const p of items(c,'w:p'))ls.push(runText(p));
+  }
+  return ls.map(s=>s.trim()).filter(Boolean).join('\n');
+}
+function tableRows(tbl,rows){
+  const grid=tbl.getElementsByTagName('w:gridCol').length||1;
+  for(const tr of items(tbl,'w:tr')){
+    let col=0;
+    const pr=[...tr.children].find(x=>W(x)==='w:trPr');
+    const gb=pr&&pr.getElementsByTagName('w:gridBefore')[0];if(gb)col+=+gb.getAttribute('w:val')||0;
+    const row=[];
+    const nested=[];
+    for(const tc of items(tr,'w:tc')){
+      const span=tc.getElementsByTagName('w:gridSpan')[0];
+      row.push({t:cellLines(tc,nested),c:col/grid});
+      col+=span?(+span.getAttribute('w:val')||1):1;
+    }
+    rows.push(row,...nested);
+  }
+}
+async function docxRows(buf){
+  const zip=await JSZip.loadAsync(buf);
+  const f=zip.file('word/document.xml');if(!f)throw new Error('不是有效的 Word 文件');
+  const xml=new DOMParser().parseFromString(await f.async('string'),'application/xml');
+  const body=xml.getElementsByTagName('w:body')[0];
+  const rows=[];
+  const walk=el=>{for(const c of el.children){
+    if(W(c)==='w:p'){const t=runText(c).trim();if(t)rows.push([{t,c:0}])}
+    else if(W(c)==='w:tbl')tableRows(c,rows);
+    else if(W(c)==='w:sdt'){const sc=[...c.children].find(x=>W(x)==='w:sdtContent');if(sc)walk(sc)}
+    else if(W(c)==='w:customXml')walk(c);
+  }};
+  walk(body);
+  return rows;
+}
+
+/* ---------- pdf -> rows ---------- */
+const FOOTER=/^\s*(Contract\s+Review\s+Form\s+Version|Page\s+\d+(\s+of\s+\d+)?\s*$|\d+\s*$)/i;
+async function pdfRows(buf){
+  if(!window.pdfjsLib)throw new Error('PDF 组件未加载，请检查网络后刷新');
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const doc=await pdfjsLib.getDocument({data:buf}).promise;
+  const out=[];
+  for(let p=1;p<=doc.numPages;p++){
+    const page=await doc.getPage(p);
+    const vw=page.getViewport({scale:1}).width||612;
+    const tc=await page.getTextContent();
+    const its=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str,x:i.transform[4],y:i.transform[5],w:i.width,h:Math.abs(i.transform[3])||10}));
+    its.sort((a,b)=>b.y-a.y||a.x-b.x);
+    const lines=[];
+    for(const it of its){const r=lines.find(r=>Math.abs(r.y-it.y)<it.h*0.5);if(r)r.items.push(it);else lines.push({y:it.y,items:[it]})}
+    lines.sort((a,b)=>b.y-a.y);
+    for(const l of lines){
+      l.items.sort((a,b)=>a.x-b.x);
+      const row=[];let cell=null,endX=null;
+      for(const it of l.items){
+        const gap=endX===null?Infinity:it.x-endX;
+        if(gap>it.h*1.2){cell={t:it.s,c:it.x/vw};row.push(cell)}
+        else cell.t+=(gap>it.h*0.15?' ':'')+it.s;
+        endX=it.x+it.w;
+      }
+      if(FOOTER.test(row.map(c=>c.t).join(' ')))continue;
+      out.push(row);
+    }
+  }
+  if(!out.length)throw new Error('PDF 里没有可识别的文字（可能是扫描件），请手工录入或索要 Word 版');
+  return out;
+}
+
+/* ---------- records ---------- */
+function money(s){
+  const t=(s||'').trim();
+  const m=/^(-)?\s*(?:USD|US\$|\$)?\s*(-)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(?:USD)?$/i.exec(t);
+  return m?String((m[1]||m[2]?-1:1)*+(m[3].replace(/,/g,'')+(m[4]||''))):t;
+}
+const one=s=>String(s||'').replace(/[\uE000-\uF8FF\u2022\u25CF\u25AA]/g,' ').split('\n').map(x=>x.trim()).filter(Boolean).join(' ');
+/* CO incremental amount: "$ reduce 9,789 (13479-3690)" -> -9789 */
+function coAmount(s){
+  const t=one(s);if(!t)return {v:'',note:''};
+  const plain=money(t);if(/^-?\d+(\.\d+)?$/.test(plain))return {v:plain,note:''};
+  const m=/(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?/.exec(t);if(!m)return {v:t,note:''};
+  const neg=/\b(reduce[sd]?|reduction|decrease[sd]?|deduct(ed|ion)?|minus|credit|less)\b/i.test(t.slice(0,m.index))||/-\s*\$?\s*$/.test(t.slice(0,m.index));
+  return {v:String((neg?-1:1)*+(m[1].replace(/,/g,'')+(m[2]||''))),note:`I 列从“${t}”取第一个金额${neg?'并按减少记为负数':''}，请核对`};
+}
+function toRecord(f,file){
+  if(f.isCO){
+    const amt=coAmount(f.increment);
+    const noteSrc=f.note?'':f.summary?'Summary of changes':f.rationale?'Rationale for changes':'';
+    return {
+      file,isCO:true,applicant:one(f.applicant),dept:one(f.dept),project:one(f.project),entity:$('#entity0').value.trim(),
+      vendor:one(f.vendor),contract:one(f.contract),co:one(f.co),budget:amt.v,amtNote:amt.note,
+      note:one(f.note||f.summary||f.rationale),noteFromObj:!!noteSrc,noteSrc,appDate:f.appDate||'',supDate:f.supDate||'',finDate:f.finDate||'',ceoDate:f.ceoDate||'',acct:'',
+      sigDates:['appDate','supDate','finDate','ceoDate'].filter(k=>f[k+'Src']==='sig'),
+      extra:{'表单类型':'Change Order / Amendment Review Form','Form date':one(f.formDate),'Approver name':f.names?.Approver||'','Total contract amount before this CO':one(f.totalBefore),'Incremental amount of this CO (原文)':one(f.increment),'Summary of changes':f.summary||'','Rationale for changes':f.rationale||'','Counsel reviewed':(f.counselChecked?'已勾选':'未勾选')+(f.counsel?`，counsel: ${f.counsel}`:'')}
+    };
+  }
+  const noteFromObj=!f.note&&!!f.objectives;
+  return {
+    file,applicant:one(f.applicant),dept:one(f.dept),project:one(f.project),entity:$('#entity0').value.trim(),
+    vendor:one(f.vendor),contract:one(f.contract),co:'',budget:money(one(f.budget)),
+    note:one(f.note||f.objectives),noteFromObj,appDate:f.appDate||'',supDate:f.supDate||'',finDate:f.finDate||'',ceoDate:f.ceoDate||'',acct:'',
+    sigDates:['appDate','supDate','finDate','ceoDate'].filter(k=>f[k+'Src']==='sig'),
+    extra:{'Form date':one(f.formDate),'Approver name':f.names?.Approver||'','Contract budget (原文)':one(f.budget),'Contract time frame':f.timeframe||'','Contract objectives':f.objectives||'','Services / deliverables / milestones':f.services||'','Payment schedule':f.payment||'','Counsel reviewed':(f.counselChecked?'已勾选':'未勾选')+(f.counsel?`，counsel: ${f.counsel}`:'')}
+  };
+}
+let recs=[],sample=true,copied=false,armDone=false;
+
+function warnings(r){
+  const w=[];
+  const lab={applicant:'Applicant',dept:'Department',project:'Project Name',vendor:'Vendor Name',contract:'Contract/Quote #',budget:'Contract Budget'};
+  const miss=REQ.filter(k=>!r[k]).map(k=>lab[k]);
+  if(miss.length)w.push('缺少：'+miss.join('、'));
+  if(r.dept&&!DEPTS.includes(r.dept))w.push(`Department “${r.dept}” 不在常用列表里，确认是否为模板默认值或需改写`);
+  if(r.budget&&!/^-?\d+(\.\d+)?$/.test(r.budget))w.push('预算不是纯数字，将按原文粘贴');
+  if(!r.appDate)w.push('Applicant 未签字/无日期');
+  if(!r.supDate)w.push('Supervisor（Approver）未签字/无日期');
+  for(const k of ['appDate','supDate','finDate','ceoDate'])if(r[k]&&!isDate(r[k]))w.push(`${COLS.find(c=>c[1]===k)[0]} 列日期格式无法识别`);
+  if(r.sigDates?.length)w.push('部分签字日期取自 Signature 栏（Date 栏为空），请核对');
+  if(r.isCO)w.push('变更单：G 列为原合同号，H 列为 CO/Amendment 号，I 列为本次增量金额');
+  if(r.amtNote)w.push(r.amtNote);
+  if(r.noteFromObj)w.push(`K 列 Note 为空，已用 ${r.noteSrc||'Contract Objectives'} 代替`);
+  if(/^\s*[=+\-@]/.test(r.contract)||/^\s*[=+@]/.test(r.project))w.push('有字段以 = + - @ 开头，已按文本粘贴');
+  if(!r.entity)w.push('Entity 待填');
+  return w;
+}
+function folderName(r){
+  const d=$('#recv').value.split('-');const ds=d.length===3?d[1]+d[2]+d[0]:'';
+  return [ds,r.vendor,r.contract||r.project].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g,'-');
+}
+function values(r){
+  const v={...r,date:$('#recv').value,assigned:$('#assign').value.trim()};
+  return COLS.map(c=>({v:c[1]?one(String(v[c[1]]??'')):'',k:c[4]||''}));
+}
+function tsv(rows){return rows.map(r=>values(r).map(({v})=>{if(/^[=+\-@]/.test(v)&&!/^-?\d+(\.\d+)?$/.test(v))v=' '+v;return /[\t"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join('\t')).join('\n')}
+function html(rows){
+  const td=({v,k})=>{
+    const base='font-family:Calibri,sans-serif;font-size:11pt;';
+    if(k==='d'&&isDate(v))return `<td style="${base}mso-number-format:'mm\\-dd\\-yy'">${esc(v)}</td>`;
+    if(k==='n'&&/^-?\d+(\.\d+)?$/.test(v))return `<td style="${base}">${esc(v)}</td>`;
+    return `<td style="${base}mso-number-format:'\\@'">${esc(v)}</td>`;
+  };
+  return '<html><head><meta charset="utf-8"></head><body><table>'+rows.map(r=>'<tr>'+values(r).map(td).join('')+'</tr>').join('')+'</table></body></html>';
+}
+
+function cardHead(r,i){return `<h3>${esc(r.vendor||'（未识别供应商）')} · ${esc(r.contract||'')}</h3><div class="src">${esc(r.file)}</div>`}
+function warnHTML(r){const w=warnings(r);return w.length?w.map(x=>`<li>${esc(x)}</li>`).join(''):'<li class="ok">必填字段齐全</li>'}
+function render(){
+  $('#count').textContent=sample?'示例：拖入表单后替换':`待粘贴 ${recs.length} 行`;
+  $('#copyall').disabled=sample||!recs.length;
+  $('#cards').innerHTML=recs.map((r,i)=>{
+    const fields=EDIT.map(k=>{const c=COLS.find(c=>c[1]===k);const list=k==='entity'?'entities':k==='dept'?'depts':k==='acct'?'accts':'';
+      const cls=!r[k]&&!OPTIONAL.includes(k)?'empty':'';
+      const lab=`<label for="f${i}_${k}"><i>${c[0]}</i>${esc(c[2])}</label>`;
+      if(LISTS[k]){
+        const opts=['',...LISTS[k]];const extra=r[k]&&!LISTS[k].includes(r[k])?`<option value="${esc(r[k])}" selected>${esc(r[k])}（表单原文）</option>`:'';
+        return `<div class="f">${lab}<select id="f${i}_${k}" data-i="${i}" data-k="${k}" class="${cls}">${extra}${opts.map(o=>`<option value="${esc(o)}"${o===r[k]?' selected':''}>${o?esc(o):'请选择'}</option>`).join('')}</select></div>`;
+      }
+      return `<div class="f${k==='note'||k==='project'?' wide':''}">${lab}<input id="f${i}_${k}" data-i="${i}" data-k="${k}" value="${esc(r[k])}"${c[4]==='d'?' placeholder="yyyy-mm-dd"':''} class="${cls}"></div>`}).join('');
+    const extra=Object.entries(r.extra).filter(([,v])=>v).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+    return `<article class="card">
+      <div class="chead"><div class="rownum">${i+1}</div><div id="h${i}">${cardHead(r,i)}</div>
+      <div class="cb"><button type="button" data-copy="${i}"${sample?' disabled':''}>复制这一行</button><button type="button" data-del="${i}" aria-label="移除 ${esc(r.vendor||r.file)}">移除</button></div></div>
+      <ul class="warns" id="w${i}">${warnHTML(r)}</ul>
+      <div class="grid">${fields}</div>
+      <div class="folder">归档文件夹名：<code id="fd${i}">${esc(folderName(r))}</code><button type="button" data-folder="${i}">复制</button></div>
+      ${extra?`<details><summary>表单其他内容（供财务 review，不进 tracker）</summary><dl>${extra}</dl></details>`:''}
+    </article>`}).join('')+(sample?'<p class="sample">以上为示例数据，仅用于展示版面，不能复制到 tracker。</p>':'');
+}
+function refresh(i){const r=recs[i];const w=$('#w'+i),h=$('#h'+i),fd=$('#fd'+i);if(w)w.innerHTML=warnHTML(r);if(h)h.innerHTML=cardHead(r,i);if(fd)fd.textContent=folderName(r)}
+let msgs=[];
+function say(s,keep){msgs=keep?[...msgs,s]:[s];$('#msg').textContent=msgs.join('　')}
+async function copy(plain,rich,ok){
+  try{
+    if(rich&&window.ClipboardItem&&navigator.clipboard?.write){
+      await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([plain],{type:'text/plain'}),'text/html':new Blob([rich],{type:'text/html'})})]);
+    }else await navigator.clipboard.writeText(plain);
+    say(ok);return true;
+  }catch(e){
+    try{await navigator.clipboard.writeText(plain);say(ok+'（仅纯文本）');return true}catch(_){}
+    const t=document.createElement('textarea');t.value=plain;document.body.appendChild(t);t.select();let d=false;try{d=document.execCommand('copy')}catch(_){}t.remove();say(d?ok+'（仅纯文本）':'浏览器不允许复制，请手动选择');return d;
+  }
+}
+
+async function handle(files){
+  if(sample){recs=[];sample=false}
+  msgs=[];say('');
+  for(const file of files){
+    if(recs.some(r=>r.file===file.name&&r.size===file.size)){say(`${file.name} 已在列表中，已跳过`,true);continue}
+    try{
+      const buf=await file.arrayBuffer();
+      if(!buf.byteLength)throw new Error('读到的文件是 0 字节。常见原因：直接从 Outlook 邮件拖入附件，或 OneDrive/SharePoint 文件未下载到本机。请先“另存为”到本地文件夹，再拖入或点“选择文件”');
+      const sig=new Uint8Array(buf.slice(0,4));
+      if(!/\.pdf$/i.test(file.name)){
+        if(sig[0]===0xD0&&sig[1]===0xCF)throw new Error('这不是标准 .docx：可能是旧版 .doc 改了扩展名，或文件设置了密码/权限保护。请用 Word 打开后去掉保护，另存为 .docx 再导入');
+        if(!(sig[0]===0x50&&sig[1]===0x4B))throw new Error('文件内容不是 Word .docx 格式，请用 Word 打开后另存为 .docx 再导入');
+      }
+      const rows=/\.pdf$/i.test(file.name)?await pdfRows(buf):await docxRows(buf);
+      const f=extract(rows);
+      if(!f.vendor&&!f.applicant&&!f.project)throw new Error('没找到表单字段，确认是否为 Contract Review Form');
+      recs.push({...toRecord(f,file.name),size:file.size});
+    }catch(e){say(`${file.name}：${e.message||e}`,true)}
+  }
+  copied=false;armDone=false;
+  render();
+}
+
+/* sample record (not copyable) */
+recs=[{file:'示例 Contract_Review_Form.docx',applicant:'Alex Chen',dept:'R&D-Pre-Clinical',project:'KRAS program',entity:'SEED BVI',vendor:'Northbridge Labs',contract:'Quote Q-2041',co:'',budget:'48500',note:'In vivo efficacy study, 2 arms',appDate:'2026-12-08',supDate:'2026-12-09',finDate:'',ceoDate:'',acct:'',extra:{'Contract time frame':'Jan 2027 – Apr 2027','Payment schedule':'50% on signing, 50% on report'}}];
+
+/* init */
+$('#recv').value=today();
+$('#assign').value=store.get('cr_assign','');
+$('#entity0').value=store.get('cr_entity','');
+$('#maprows').innerHTML=COLS.filter(c=>c[1]).map(c=>`<tr><td>${c[0]}</td><td>${esc(c[2])}</td><td>${esc(c[3])}</td></tr>`).join('');
+render();
+
+/* events */
+const drop=$('#drop');
+drop.addEventListener('click',e=>{if(!e.target.closest('button'))$('#file').click()});
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>handle([...ev.dataTransfer.files].filter(f=>/\.(docx|pdf)$/i.test(f.name))));
+$('#pick').addEventListener('click',()=>$('#file').click());
+$('#file').addEventListener('change',ev=>{handle([...ev.target.files]);ev.target.value=''});
+$('#assign').addEventListener('change',e=>store.set('cr_assign',e.target.value));
+
+$('#entity0').addEventListener('change',e=>{store.set('cr_entity',e.target.value);if(sample)return;const v=e.target.value.trim();recs.forEach((r,i)=>{if(!r.entity){r.entity=v;const el=$(`#f${i}_entity`);if(el){el.value=v;el.classList.toggle('empty',!v)}refresh(i)}})});
+$('#cards').addEventListener('change',e=>{const t=e.target;if(t.tagName!=='SELECT'||!t.dataset.k)return;const i=+t.dataset.i;recs[i][t.dataset.k]=t.value;t.classList.toggle('empty',!t.value&&!OPTIONAL.includes(t.dataset.k));refresh(i)});
+$('#recv').addEventListener('change',()=>recs.forEach((r,i)=>refresh(i)));
+$('#cards').addEventListener('input',e=>{const t=e.target;if(!t.dataset.k)return;const i=+t.dataset.i;recs[i][t.dataset.k]=t.value.trim();if(t.dataset.k==='note')recs[i].noteFromObj=false;t.classList.toggle('empty',!t.value.trim()&&!OPTIONAL.includes(t.dataset.k));refresh(i)});
+$('#cards').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.copy!==undefined){if(sample)return say('请先拖入表单');const i=+b.dataset.copy;await copy(tsv([recs[i]]),html([recs[i]]),'已复制 1 行，到 tracker 第一个空行选中 A 列粘贴')}
+  if(b.dataset.del!==undefined){recs.splice(+b.dataset.del,1);render()}
+  if(b.dataset.folder!==undefined)copy(folderName(recs[+b.dataset.folder]),null,'已复制文件夹名');
+});
+$('#copyall').addEventListener('click',async()=>{
+  if(sample||!recs.length)return say('请先拖入表单');
+  if(await copy(tsv(recs),html(recs),`已复制 ${recs.length} 行，到 tracker 第一个空行选中 A 列粘贴`))copied=true;
+});
+$('#done').addEventListener('click',()=>{
+  if(sample||!recs.length){recs=[];sample=false;render();return}
+  if(!copied&&!armDone){armDone=true;return say('这一批还没点过“复制全部行”。确定要清空，请再点一次')}
+  recs=[];copied=false;armDone=false;render();say('已清空');
+});
+window.__test={extract,docxRows,pdfRows,toRecord,tsv,html,handle,get recs(){return recs}};
+}
+</script>
+</body>
+</html>
